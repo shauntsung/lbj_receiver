@@ -93,9 +93,8 @@ made from Fusion Pixel Font with `tools/make_font.py`.
   transmissions, bit errors up to what the code can repair, lost codewords,
   cut-off transmissions; an hour of pure noise must give no train.
 - `make -C test render` draws the two screens with the firmware's fonts into
-  `test/build/screens/*.png` and runs the font file and log code. It builds;
-  **it has not been run yet**, so the screen layout is so far checked only by
-  calculation.
+  `test/build/screens/*.png` and runs the font file and log code. The layout
+  of every screen was checked by eye in these pictures.
 - Not tested: everything that needs the device and a signal – the CC1101
   settings, sensitivity at 821 MHz, the choice of default bandwidth, the keys,
   SD card access.

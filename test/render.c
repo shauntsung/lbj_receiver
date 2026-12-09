@@ -224,7 +224,7 @@ int main(int argc, char** argv) {
     /* A locomotive on its own: no train number, shown by its road number */
     now += 200000;
     memset(&frame, 0, sizeof(frame));
-    frame_add_info2(&frame, NULL, "23900931", NULL, NULL, NULL);
+    frame_add_info2(&frame, NULL, "23700125", NULL, NULL, NULL);
     CHECK(lbj_store_add(&store, &frame, now, -97, NULL) == LbjStoreNew);
     CHECK(lbj_log_write(log, &frame, -97));
 
