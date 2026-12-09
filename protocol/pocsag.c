@@ -4,17 +4,17 @@
 
 /* One bit at 1200 Bd is 833.33 us. Time is kept in thirds of a microsecond so
  * the bit length is an integer and the clock does not drift over a batch. */
-#define BIT_TIME 2500U
+#define BIT_TIME      2500U
 #define HALF_BIT_TIME (BIT_TIME / 2)
 /* Pulses shorter than this are noise as far as clock recovery is concerned */
 #define EDGE_MIN_TIME (BIT_TIME * 2 / 5)
 /* No real data holds the line this long: a codeword is 32 bits */
-#define MAX_PULSE_US (48U * 1000000U / POCSAG_BAUD)
+#define MAX_PULSE_US  (48U * 1000000U / POCSAG_BAUD)
 
-#define SYNC_ERRORS_ON_GRID 2
+#define SYNC_ERRORS_ON_GRID  2
 #define SYNC_ERRORS_OFF_GRID 1
 /* Give up on a batch after this many unreadable codewords in a row */
-#define BAD_RUN_LIMIT 8
+#define BAD_RUN_LIMIT        8
 
 #define BCH_GENERATOR 0x769U
 
@@ -40,7 +40,8 @@ static uint16_t bch_syndrome(uint32_t word31) {
 
 static void bch_lut_build(void) {
     uint16_t single[31];
-    for(size_t i = 0; i < 1024; i++) bch_lut[i] = 0;
+    for(size_t i = 0; i < 1024; i++)
+        bch_lut[i] = 0;
     for(uint8_t i = 0; i < 31; i++) {
         single[i] = bch_syndrome(1UL << i);
         bch_lut[single[i]] = (uint16_t)((i + 1) << 8);

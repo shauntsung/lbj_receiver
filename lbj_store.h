@@ -1,6 +1,6 @@
 /**
  * The list of trains heard, newest on top. Plain C, no Flipper dependencies.
- * Not thread safe: the app guards it with a mutex.
+ * Not thread safe: only the app's own thread touches it.
  */
 #pragma once
 
@@ -12,9 +12,9 @@
 extern "C" {
 #endif
 
-#define LBJ_STORE_CAPACITY 16
+#define LBJ_STORE_CAPACITY         16
 /** A train number heard again after this long is a new pass */
-#define LBJ_STORE_PASS_TIMEOUT_MS (10UL * 60UL * 1000UL)
+#define LBJ_STORE_PASS_TIMEOUT_MS  (10UL * 60UL * 1000UL)
 /** An extended message without a train number belongs to the train heard this recently */
 #define LBJ_STORE_ATTACH_WINDOW_MS 3000UL
 

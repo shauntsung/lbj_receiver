@@ -16,44 +16,54 @@ static int checks_failed = 0;
 static int checks_run = 0;
 static const char* current_test = "";
 
-#define CHECK(cond)                                                              \
-    do {                                                                         \
-        checks_run++;                                                            \
-        if(!(cond)) {                                                            \
-            checks_failed++;                                                     \
+#define CHECK(cond)                                                                    \
+    do {                                                                               \
+        checks_run++;                                                                  \
+        if(!(cond)) {                                                                  \
+            checks_failed++;                                                           \
             printf("  FAIL %s:%d [%s] %s\n", __FILE__, __LINE__, current_test, #cond); \
-        }                                                                        \
+        }                                                                              \
     } while(0)
 
-#define CHECK_STR(actual, expected)                                           \
-    do {                                                                      \
-        checks_run++;                                                         \
-        if(strcmp((actual), (expected)) != 0) {                               \
-            checks_failed++;                                                  \
-            printf(                                                           \
-                "  FAIL %s:%d [%s] %s = \"%s\", expected \"%s\"\n", __FILE__, \
-                __LINE__, current_test, #actual, (actual), (expected));       \
-        }                                                                     \
+#define CHECK_STR(actual, expected)                                 \
+    do {                                                            \
+        checks_run++;                                               \
+        if(strcmp((actual), (expected)) != 0) {                     \
+            checks_failed++;                                        \
+            printf(                                                 \
+                "  FAIL %s:%d [%s] %s = \"%s\", expected \"%s\"\n", \
+                __FILE__,                                           \
+                __LINE__,                                           \
+                current_test,                                       \
+                #actual,                                            \
+                (actual),                                           \
+                (expected));                                        \
+        }                                                           \
     } while(0)
 
-#define CHECK_INT(actual, expected)                                                   \
-    do {                                                                              \
-        checks_run++;                                                                 \
-        long a_ = (long)(actual), e_ = (long)(expected);                              \
-        if(a_ != e_) {                                                                \
-            checks_failed++;                                                          \
-            printf(                                                                   \
-                "  FAIL %s:%d [%s] %s = %ld, expected %ld\n", __FILE__, __LINE__,     \
-                current_test, #actual, a_, e_);                                       \
-        }                                                                             \
+#define CHECK_INT(actual, expected)                           \
+    do {                                                      \
+        checks_run++;                                         \
+        long a_ = (long)(actual), e_ = (long)(expected);      \
+        if(a_ != e_) {                                        \
+            checks_failed++;                                  \
+            printf(                                           \
+                "  FAIL %s:%d [%s] %s = %ld, expected %ld\n", \
+                __FILE__,                                     \
+                __LINE__,                                     \
+                current_test,                                 \
+                #actual,                                      \
+                a_,                                           \
+                e_);                                          \
+        }                                                     \
     } while(0)
 
-#define TEST(name)                \
-    static void name(void);       \
+#define TEST(name)                 \
+    static void name(void);        \
     static void run_##name(void) { \
-        current_test = #name;     \
-        name();                   \
-    }                             \
+        current_test = #name;      \
+        name();                    \
+    }                              \
     static void name(void)
 
 /* ---------- deterministic random numbers ---------- */
@@ -125,7 +135,8 @@ static uint32_t cw_message(const char* text5) {
     uint32_t data = 0;
     for(int i = 0; i < 5; i++) {
         uint8_t v = char_to_nibble(text5[i]);
-        uint8_t reversed = (uint8_t)(((v & 1) << 3) | ((v & 2) << 1) | ((v & 4) >> 1) | ((v & 8) >> 3));
+        uint8_t reversed =
+            (uint8_t)(((v & 1) << 3) | ((v & 2) << 1) | ((v & 4) >> 1) | ((v & 8) >> 3));
         data = (data << 4) | reversed;
     }
     return pocsag_codeword_encode(0x100000UL | data);
@@ -195,7 +206,8 @@ static void channel_send(PocsagDecoder* decoder, const BitStream* s, const Chann
         bool level = s->bits[run_start] ^ ch->inverted;
         edge_time += (double)(i - run_start) * bit_us;
         long edge = (long)edge_time;
-        if(ch->jitter_us) edge += (long)rng_below((uint32_t)(2 * ch->jitter_us + 1)) - ch->jitter_us;
+        if(ch->jitter_us)
+            edge += (long)rng_below((uint32_t)(2 * ch->jitter_us + 1)) - ch->jitter_us;
         long duration = edge - last_edge;
 
         /* Spikes: split the pulse around a short opposite pulse now and then */
@@ -259,9 +271,9 @@ static void receiver_silence(Receiver* rx) {
 /* Sample messages. INFO_A is the text of a field capture quoted in the notes
  * of an existing receiver (train 86744 standing at km 11.7); INFO2_A is a
  * received extended message quoted in another one. */
-#define INFO_A "86744   0   117"
+#define INFO_A  "86744   0   117"
 #define INFO2_A "20202350018530U)*9UU*6 (-(202011719040139058291000"
-#define INFO_B " 1462 118  2356"
+#define INFO_B  " 1462 118  2356"
 #define INFO2_B "204U2390093131U-(2 9U- (-(202011720927939053465000"
 
 static BitStream stream;
@@ -341,6 +353,9 @@ static void check_frame_a(const LbjFrame* f, bool with_info2) {
         CHECK(f->flags & LbjHasPosition);
         CHECK_STR(f->longitude, "117190401");
         CHECK_STR(f->latitude, "39058291");
+        /* 117 deg 19.0401 min, 39 deg 05.8291 min */
+        CHECK_INT(lbj_position_e5(f->longitude, 3), 11731734);
+        CHECK_INT(lbj_position_e5(f->latitude, 2), 3909715);
         CHECK_STR(f->raw_info2, INFO2_A);
     } else {
         CHECK(!(f->flags & LbjHasInfo2));
@@ -436,7 +451,8 @@ TEST(test_jitter_and_glitches) {
     for(int n = 0; n < runs; n++) {
         Receiver rx;
         Batch batch;
-        Channel ch = {.inverted = (n & 1), .jitter_us = 120, .glitch_permille = 60, .baud = 1200.0};
+        Channel ch = {
+            .inverted = (n & 1), .jitter_us = 120, .glitch_permille = 60, .baud = 1200.0};
         receiver_init(&rx);
         channel_noise(&rx.pocsag, 200000);
         batch_lbj(&batch, LBJ_FUNC_DOWN, INFO_A, INFO2_A);
@@ -606,7 +622,9 @@ TEST(test_unset_fields) {
     Batch batch;
     receiver_init(&rx);
     batch_lbj(
-        &batch, LBJ_FUNC_DOWN, "----- --- -----",
+        &batch,
+        LBJ_FUNC_DOWN,
+        "----- --- -----",
         "20201100600430U-(2 9U- (-(2020-----------------000");
     bits_clear(&stream);
     bits_transmission(&stream, &batch, 16);
@@ -738,7 +756,8 @@ TEST(test_noise_gives_nothing) {
         channel_noise(&rx.pocsag, 1000000);
     receiver_silence(&rx);
     printf(
-        "  1 h of noise: %lu false syncs, %lu frames\n", (unsigned long)rx.pocsag.stat_sync,
+        "  1 h of noise: %lu false syncs, %lu frames\n",
+        (unsigned long)rx.pocsag.stat_sync,
         (unsigned long)rx.frame_count);
     CHECK_INT(rx.frame_count, 0);
 }
@@ -758,7 +777,8 @@ TEST(test_random_batches_give_nothing) {
     }
     printf(
         "  20000 garbage batches: %lu codewords passed the check, %d frames\n",
-        (unsigned long)rx.pocsag.stat_cw_ok, rx.frame_count);
+        (unsigned long)rx.pocsag.stat_cw_ok,
+        rx.frame_count);
     CHECK_INT(rx.frame_count, 0);
 }
 

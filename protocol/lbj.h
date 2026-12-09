@@ -14,17 +14,17 @@ extern "C" {
 
 #define LBJ_FREQUENCY_HZ 821237500UL
 
-#define LBJ_RIC_INFO 1234000UL /**< train number, speed, kilometre mark */
+#define LBJ_RIC_INFO  1234000UL /**< train number, speed, kilometre mark */
 #define LBJ_RIC_INFO2 1234002UL /**< class, locomotive, route, position */
-#define LBJ_RIC_TIME 1234008UL /**< time broadcast */
+#define LBJ_RIC_TIME  1234008UL /**< time broadcast */
 
 #define LBJ_FUNC_DOWN 1 /**< 下行 */
-#define LBJ_FUNC_UP 3 /**< 上行 */
+#define LBJ_FUNC_UP   3 /**< 上行 */
 
-#define LBJ_INFO_NIBBLES 15
+#define LBJ_INFO_NIBBLES  15
 #define LBJ_INFO2_NIBBLES 50
-#define LBJ_TIME_NIBBLES 5
-#define LBJ_ROUTE_BYTES 8
+#define LBJ_TIME_NIBBLES  5
+#define LBJ_ROUTE_BYTES   8
 
 /** A nibble that came from a codeword that could not be read */
 #define LBJ_NIBBLE_UNKNOWN 0xFF
@@ -108,6 +108,13 @@ void lbj_decoder_on_pocsag_event(const PocsagEvent* event, void* context);
 
 /** Character of a message nibble in pager notation. */
 char lbj_nibble_char(uint8_t nibble);
+
+/**
+ * Longitude or latitude of a frame in units of 0.00001 degree.
+ * @param text           LbjFrame.longitude or LbjFrame.latitude
+ * @param degree_digits  3 for longitude, 2 for latitude
+ */
+uint32_t lbj_position_e5(const char* text, uint8_t degree_digits);
 
 #ifdef __cplusplus
 }

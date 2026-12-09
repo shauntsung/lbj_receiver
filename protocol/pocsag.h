@@ -12,10 +12,10 @@
 extern "C" {
 #endif
 
-#define POCSAG_SYNC_WORD 0x7CD215D8UL
-#define POCSAG_IDLE_WORD 0x7A89C197UL
+#define POCSAG_SYNC_WORD       0x7CD215D8UL
+#define POCSAG_IDLE_WORD       0x7A89C197UL
 #define POCSAG_BATCH_CODEWORDS 16
-#define POCSAG_BAUD 1200
+#define POCSAG_BAUD            1200
 
 /** PocsagEvent.errors value of a codeword that could not be corrected */
 #define POCSAG_CW_BAD 0xFF

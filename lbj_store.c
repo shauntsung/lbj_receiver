@@ -138,7 +138,11 @@ int lbj_store_find(const LbjStore* store, uint32_t id) {
 void lbj_train_name(const LbjTrain* train, char* text, size_t size) {
     if(train->flags & LbjHasTrain) {
         snprintf(
-            text, size, "%s%s", (train->flags & LbjHasClass) ? train->train_class : "", train->number);
+            text,
+            size,
+            "%s%s",
+            (train->flags & LbjHasClass) ? train->train_class : "",
+            train->number);
     } else if(train->flags & LbjHasLoco) {
         lbj_loco_format(train->loco, text, size);
     } else {

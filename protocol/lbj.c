@@ -3,30 +3,30 @@
 #include <string.h>
 
 /* Message nibbles as values: digits are 0..9, the rest follows the pager charset */
-#define NIB_STAR 0xA /* '*' */
+#define NIB_STAR  0xA /* '*' */
 #define NIB_SPACE 0xC /* ' ' */
-#define NIB_DASH 0xD /* '-' */
+#define NIB_DASH  0xD /* '-' */
 
 /* Where the fields sit in the 15 nibble info message: "TTTTT SSS KKKKK" */
-#define INFO_TRAIN 0
-#define INFO_TRAIN_LEN 5
+#define INFO_TRAIN       0
+#define INFO_TRAIN_LEN   5
 #define INFO_TRAIN_EXTRA 5 /* a sixth digit when the number needs it, else a space */
-#define INFO_SPEED 6
-#define INFO_SPEED_LEN 3
-#define INFO_GAP 9
-#define INFO_KM 10
-#define INFO_KM_LEN 5
+#define INFO_SPEED       6
+#define INFO_SPEED_LEN   3
+#define INFO_GAP         9
+#define INFO_KM          10
+#define INFO_KM_LEN      5
 
 /* ... and in the 50 nibble extended message */
-#define INFO2_CLASS 0 /* 2 ASCII bytes */
-#define INFO2_LOCO 4 /* 8 digits */
+#define INFO2_CLASS    0 /* 2 ASCII bytes */
+#define INFO2_LOCO     4 /* 8 digits */
 #define INFO2_LOCO_LEN 8
 #define INFO2_LOCO_END 12 /* 1 ASCII byte */
-#define INFO2_ROUTE 14 /* 8 bytes GB2312 */
-#define INFO2_LON 30 /* 9 digits dddmm.mmmm */
-#define INFO2_LON_LEN 9
-#define INFO2_LAT 39 /* 8 digits ddmm.mmmm */
-#define INFO2_LAT_LEN 8
+#define INFO2_ROUTE    14 /* 8 bytes GB2312 */
+#define INFO2_LON      30 /* 9 digits dddmm.mmmm */
+#define INFO2_LON_LEN  9
+#define INFO2_LAT      39 /* 8 digits ddmm.mmmm */
+#define INFO2_LAT_LEN  8
 
 static const char lbj_charset[] = "0123456789*U -)(";
 
@@ -71,6 +71,13 @@ static uint32_t lbj_digits_value(const char* digits, uint8_t len) {
     for(uint8_t i = 0; i < len; i++)
         value = value * 10 + (uint32_t)(digits[i] - '0');
     return value;
+}
+
+uint32_t lbj_position_e5(const char* text, uint8_t degree_digits) {
+    uint32_t degrees = lbj_digits_value(text, degree_digits);
+    /* minutes with four decimals; a sixth of that is degrees with five */
+    uint32_t minutes = lbj_digits_value(text + degree_digits, 6);
+    return degrees * 100000UL + (minutes + 3) / 6;
 }
 
 static void lbj_parse_train(const uint8_t* info, LbjFrame* frame) {
@@ -282,8 +289,8 @@ static void lbj_decoder_flush(LbjDecoder* decoder) {
             const uint16_t all = LbjHasTrain | LbjHasSpeed | LbjHasKm;
             bool accept = true;
             if(decoder->info_implied) {
-                accept = decoder->info_len == LBJ_INFO_NIBBLES &&
-                         (parsed.flags & all) == all && info[INFO_GAP] == NIB_SPACE;
+                accept = decoder->info_len == LBJ_INFO_NIBBLES && (parsed.flags & all) == all &&
+                         info[INFO_GAP] == NIB_SPACE;
             }
             if(accept) {
                 frame = parsed;
