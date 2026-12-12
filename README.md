@@ -8,9 +8,10 @@ number, route name and position.
 
 Receive only: the app contains no transmit code.
 
-**Status: built and tested on a computer only.** The decoder passes its tests on
-generated signals and the app builds for firmware 1.5.1 (API 88.2). It has not
-yet been run on a Flipper, and it has not yet heard a real LBJ transmission.
+**Status: works beside the line.** On 2026-12-12 the app logged nine passing
+trains in Beijing on a Flipper Zero with firmware 1.5.1 (API 88.2), using the
+built-in radio and the default settings. The other bandwidths, the frequency
+trim and an external radio module are still untried.
 See [What is tested](#what-is-tested).
 
 ## Screens
@@ -22,7 +23,9 @@ See [What is tested](#what-is-tested).
 
 arrow = 上行 (up) / 下行 (down), train, speed in km/h, kilometre mark, time
 since it was last heard. A train that sent no train number is shown by its
-locomotive. The header shows the signal strength right now. While nothing has
+locomotive. A `?` behind the number (`41021?`) means it was read from a weak
+transmission and may be wrong; the mark goes away when the number is read a
+second time. The header shows the signal strength right now. While nothing has
 been heard the screen shows the receiver's counters instead (POCSAG sync words
 and good codewords), which tell a dead receiver from a quiet line.
 
@@ -59,13 +62,18 @@ Flipper's clock):
 
     date,time,direction,train,class,speed_kmh,km,loco,loco_type,loco_end,route,
     route_gb2312,longitude,latitude,rssi_dbm,fixed_bits,bad_codewords,rail_time,
-    raw_info,raw_info2
+    raw_info,raw_info2,train_fixed_bits
 
-`route` is UTF-8, `route_gb2312` the eight bytes as sent. Longitude and latitude
-are in decimal degrees exactly as the locomotive sent them. `fixed_bits` and
-`bad_codewords` say how clean the reception was. `rail_time` is the time
-broadcast (address 1234008) when the message was one. `raw_info` / `raw_info2`
-are the message digits as a pager would print them.
+`route` is UTF-8, `route_gb2312` the same eight bytes in GB2312 (left aligned).
+Longitude and latitude are in decimal degrees exactly as the locomotive sent
+them. `fixed_bits` and `bad_codewords` say how clean the reception was.
+`rail_time` is the time broadcast (address 1234008) when the message was one.
+`raw_info` / `raw_info2` are the message digits as a pager would print them,
+`?` where they could not be read. `train_fixed_bits` is the number of repaired
+bits in the part that carries the train number: with 2 the number may be wrong.
+
+A file that an older version of the app began gets the header line again in
+front of the first row with the new columns.
 
 ## External radio
 
@@ -95,9 +103,20 @@ made from Fusion Pixel Font with `tools/make_font.py`.
 - `make -C test render` draws the two screens with the firmware's fonts into
   `test/build/screens/*.png` and runs the font file and log code. The layout
   of every screen was checked by eye in these pictures.
-- Not tested: everything that needs the device and a signal – the CC1101
-  settings, sensitivity at 821 MHz, the choice of default bandwidth, the keys,
-  SD card access.
+- The test also replays messages and the whole train list of the field log
+  below.
+- On the device, beside the line in Beijing, 2026-12-12, 17:00 to 18:03
+  (built-in radio, 58 kHz, trim 0, log on the SD card): 24 messages from nine
+  trains and two time broadcasts. Train number, direction, speed, kilometre
+  mark, locomotive, route name and position decoded and agree with each other
+  from message to message; the time broadcasts match the Flipper's clock. All
+  seven messages at −92 dBm or stronger were free of errors, from −102 dBm down
+  nearly every one needed repairs, and the weakest one decoded was at
+  −113 dBm. A train was heard along at most 0.6 km of line, one to five
+  messages per pass.
+- Not tested: the 102 and 270 kHz bandwidths, the frequency trim, an external
+  CC1101 module, and how far the reception reaches with a clear view of the
+  line.
 
 ## Protocol notes
 
@@ -106,6 +125,12 @@ made from Fusion Pixel Font with `tools/make_font.py`.
 | 1234000 | 1 = down, 3 = up | `TTTTT SSS KKKKK`: train number, speed (km/h), kilometre mark (0.1 km), numeric |
 | 1234002 | | 50 digits: class letters, locomotive type and number, cab end, route name (GB2312), longitude `dddmm.mmmm`, latitude `ddmm.mmmm` |
 | 1234008 | | time `hhmm` |
+
+Seen in the field: a moving locomotive sends about every 200 m, one with no
+speed set about every 8 s, and the time follows some of its messages. Freight
+trains leave the class blank. The cab end is `0` when it is not given. The
+route name is padded with spaces on the right by most locomotives and on the
+left by some.
 
 Sources: `protocol/pocsag.c` (bit recovery, sync, BCH(31,21) with two-bit
 repair), `protocol/lbj.c` (messages), `lbj_store.c` (train list), `lbj_radio.c`
