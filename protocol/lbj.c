@@ -177,7 +177,12 @@ static void lbj_parse_route(const uint8_t* info2, LbjFrame* frame) {
         }
     }
 
-    memcpy(frame->route, route, LBJ_ROUTE_BYTES);
+    /* Some transmitters pad the name on the left: keep it left aligned */
+    uint8_t lead = 0;
+    while(route[lead] == ' ')
+        lead++;
+    memset(frame->route, ' ', LBJ_ROUTE_BYTES);
+    memcpy(frame->route, route + lead, LBJ_ROUTE_BYTES - lead);
     frame->flags |= LbjHasRoute;
 }
 

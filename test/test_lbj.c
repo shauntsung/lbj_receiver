@@ -407,6 +407,62 @@ TEST(test_class_and_second_sample) {
     CHECK_STR(text, "HXD3C-0931");
 }
 
+/* Messages received beside the line in Beijing on 2026-12-12, as the app logged them */
+#define FIELD_INFO_1  "36580  37   266"
+#define FIELD_INFO2_1 "20202390865130U)*9U3-0 (-(202011630688539522471000"
+#define FIELD_INFO_2  "53404   9   269"
+#define FIELD_INFO2_2 "202016700011302020U7)1 U*U (-(11630680939520980000"
+#define FIELD_INFO_3  "19555 --- -----"
+
+static const LbjFrame* receive_one(Receiver* rx, uint8_t function, const char* info, const char* info2) {
+    Batch batch;
+    receiver_init(rx);
+    batch_lbj(&batch, function, info, info2);
+    bits_clear(&stream);
+    bits_transmission(&stream, &batch, 16);
+    channel_send(&rx->pocsag, &stream, &channel_clean);
+    receiver_silence(rx);
+    CHECK_INT(rx->frame_count, 1);
+    return &rx->frames[0];
+}
+
+TEST(test_field_messages) {
+    Receiver rx;
+    char text[24];
+
+    /* Freight train on the Beijing - Chengde line */
+    const LbjFrame* f = receive_one(&rx, LBJ_FUNC_UP, FIELD_INFO_1, FIELD_INFO2_1);
+    CHECK_STR(f->train, "36580");
+    CHECK_INT(f->function, LBJ_FUNC_UP);
+    CHECK_INT(f->speed, 37);
+    CHECK_INT(f->km_x10, 266);
+    CHECK(!(f->flags & LbjHasClass));
+    CHECK_STR(f->loco, "23908651");
+    lbj_loco_format(f->loco, text, sizeof(text));
+    CHECK_STR(text, "HXD3C-8651");
+    CHECK_INT(f->loco_end, 0); /* sent as "0": no cab end given */
+    CHECK(f->flags & LbjHasRoute);
+    CHECK(memcmp(f->route, "\xBE\xA9\xB3\xD0\xCF\xDF  ", LBJ_ROUTE_BYTES) == 0);
+    CHECK_INT(lbj_position_e5(f->longitude, 3), 11651148);
+    CHECK_INT(lbj_position_e5(f->latitude, 2), 3987079);
+
+    /* This locomotive pads the route name on the left */
+    f = receive_one(&rx, LBJ_FUNC_UP, FIELD_INFO_2, FIELD_INFO2_2);
+    CHECK_STR(f->train, "53404");
+    CHECK_INT(f->speed, 9);
+    lbj_loco_format(f->loco, text, sizeof(text));
+    CHECK_STR(text, "FXN3B-0011");
+    CHECK(f->flags & LbjHasRoute);
+    CHECK(memcmp(f->route, "\xB7\xE1\xCB\xAB\xCF\xDF  ", LBJ_ROUTE_BYTES) == 0);
+    CHECK(f->flags & LbjHasPosition);
+
+    /* No speed and no kilometre mark set, no extended message */
+    f = receive_one(&rx, LBJ_FUNC_DOWN, FIELD_INFO_3, NULL);
+    CHECK_STR(f->train, "19555");
+    CHECK_INT(f->function, LBJ_FUNC_DOWN);
+    CHECK(!(f->flags & (LbjHasSpeed | LbjHasKm | LbjHasInfo2)));
+}
+
 TEST(test_inverted_polarity) {
     Receiver rx;
     Batch batch;
@@ -921,6 +977,7 @@ int main(void) {
         run_test_address_codeword,
         run_test_full_batch_clean,
         run_test_class_and_second_sample,
+        run_test_field_messages,
         run_test_inverted_polarity,
         run_test_short_transmission_then_noise,
         run_test_jitter_and_glitches,

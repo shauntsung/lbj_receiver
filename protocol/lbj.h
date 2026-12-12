@@ -51,7 +51,7 @@ typedef struct {
     char train_class[3]; /**< class letters in front of the number, e.g. "K", "G", "Z" */
     char loco[9]; /**< 3 digit type code + 5 digit road number */
     uint8_t loco_end; /**< the digit after the road number: 1 or 2 for the cab end, 0 = none */
-    uint8_t route[LBJ_ROUTE_BYTES]; /**< route name in GB2312, space padded */
+    uint8_t route[LBJ_ROUTE_BYTES]; /**< route name in GB2312, left aligned, space padded */
     char longitude[10]; /**< dddmmmmmm: degrees and minutes with 4 decimals */
     char latitude[9]; /**< ddmmmmmm */
     uint8_t hour;
