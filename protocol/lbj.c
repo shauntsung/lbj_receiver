@@ -89,12 +89,17 @@ static void lbj_parse_train(const uint8_t* info, LbjFrame* frame) {
         uint8_t nibble = info[INFO_TRAIN + i];
         if(i == INFO_TRAIN_EXTRA && nibble > 9) break; /* the usual space, or not received */
         if(nibble <= 9) {
-            if(ended) return; /* digits, a gap, more digits: not a train number */
+            if(ended) { /* digits, a gap, more digits: not a train number */
+                frame->train_lost = true;
+                return;
+            }
             text[len++] = (char)('0' + nibble);
         } else if(nibble == NIB_SPACE) {
             if(len) ended = true;
         } else {
-            return; /* "-----" when no number is set, or damage */
+            /* "-----" when no number is set, anything else is damage */
+            frame->train_lost = nibble != NIB_DASH || len;
+            return;
         }
     }
     if(!len) return;
@@ -250,6 +255,7 @@ static void lbj_decoder_clear(LbjDecoder* decoder) {
     decoder->info_len = 0;
     decoder->info2_len = 0;
     decoder->time_len = 0;
+    memset(decoder->info_errors, 0, sizeof(decoder->info_errors));
     decoder->info_seen = false;
     decoder->info2_seen = false;
     decoder->time_seen = false;
@@ -299,6 +305,12 @@ static void lbj_decoder_flush(LbjDecoder* decoder) {
             }
             if(accept) {
                 frame = parsed;
+                if(frame.flags & LbjHasTrain) {
+                    /* The sixth digit of a long number sits in the second codeword */
+                    frame.train_fixed = decoder->info_errors[0];
+                    if(frame.train[INFO_TRAIN_LEN] && decoder->info_errors[1] > frame.train_fixed)
+                        frame.train_fixed = decoder->info_errors[1];
+                }
                 lbj_raw_text(frame.raw_info, decoder->info, decoder->info_len);
                 if(decoder->have_function) {
                     frame.function = decoder->function;
@@ -451,6 +463,8 @@ static void lbj_decoder_codeword(LbjDecoder* decoder, const PocsagEvent* event) 
         nibbles[i] = (uint8_t)(((v & 1) << 3) | ((v & 2) << 1) | ((v & 4) >> 1) | ((v & 8) >> 3));
     }
     decoder->fixed_bits += event->errors;
+    if(decoder->section == LbjSectionInfo && decoder->info_len < LBJ_INFO_NIBBLES)
+        decoder->info_errors[decoder->info_len / 5] = event->errors;
     lbj_decoder_append(decoder, nibbles);
 }
 

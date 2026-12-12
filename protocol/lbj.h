@@ -29,6 +29,13 @@ extern "C" {
 /** A nibble that came from a codeword that could not be read */
 #define LBJ_NIBBLE_UNKNOWN 0xFF
 
+/**
+ * Two repaired bits in one codeword is as far as the error correction goes. A
+ * codeword with more damage than that can come out of the repair as a wrong one,
+ * so a train number read this way waits for a second reading.
+ */
+#define LBJ_TRAIN_UNSURE_BITS 2
+
 typedef enum {
     LbjHasDirection = 1 << 0,
     LbjHasTrain = 1 << 1,
@@ -46,6 +53,8 @@ typedef struct {
     uint16_t flags;
     uint8_t function; /**< POCSAG function bits, see LBJ_FUNC_* (valid with LbjHasDirection) */
     char train[7]; /**< train number digits */
+    uint8_t train_fixed; /**< most bits repaired in a codeword that carries the number */
+    bool train_lost; /**< a train number was sent but could not be read */
     uint16_t speed; /**< km/h */
     uint32_t km_x10; /**< kilometre mark in 0.1 km */
     char train_class[3]; /**< class letters in front of the number, e.g. "K", "G", "Z" */
@@ -85,6 +94,7 @@ typedef struct {
     uint8_t function;
 
     uint8_t info[LBJ_INFO_NIBBLES];
+    uint8_t info_errors[LBJ_INFO_NIBBLES / 5]; /**< bits repaired, per codeword */
     uint8_t info2[LBJ_INFO2_NIBBLES];
     uint8_t time[LBJ_TIME_NIBBLES];
     uint8_t info_len;

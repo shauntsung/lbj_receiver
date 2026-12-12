@@ -17,6 +17,9 @@ extern "C" {
 #define LBJ_STORE_PASS_TIMEOUT_MS  (10UL * 60UL * 1000UL)
 /** An extended message without a train number belongs to the train heard this recently */
 #define LBJ_STORE_ATTACH_WINDOW_MS 3000UL
+/** A doubtful or unreadable train number is taken for the train heard this recently
+ * in the same direction */
+#define LBJ_STORE_SAME_TRAIN_MS    (60UL * 1000UL)
 
 #define LBJ_TRAIN_NAME_SIZE 16
 
@@ -25,6 +28,7 @@ typedef struct {
     uint16_t flags; /**< LbjFrameFlags of everything known so far */
     uint8_t function;
     char number[7];
+    bool number_unsure; /**< read once only, with repaired bits: shown with a '?' */
     char train_class[3];
     uint16_t speed;
     uint32_t km_x10;
@@ -74,7 +78,8 @@ LbjStoreResult lbj_store_add(
 /** Position of a train in the list, -1 if it is gone. */
 int lbj_store_find(const LbjStore* store, uint32_t id);
 
-/** "K1234"; a train without a number is shown by its locomotive. */
+/** "K1234", "K1234?" while the number is in doubt; a train without a number is
+ * shown by its locomotive. */
 void lbj_train_name(const LbjTrain* train, char* text, size_t size);
 
 #ifdef __cplusplus

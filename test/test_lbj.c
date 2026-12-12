@@ -414,7 +414,8 @@ TEST(test_class_and_second_sample) {
 #define FIELD_INFO2_2 "202016700011302020U7)1 U*U (-(11630680939520980000"
 #define FIELD_INFO_3  "19555 --- -----"
 
-static const LbjFrame* receive_one(Receiver* rx, uint8_t function, const char* info, const char* info2) {
+static const LbjFrame*
+    receive_one(Receiver* rx, uint8_t function, const char* info, const char* info2) {
     Batch batch;
     receiver_init(rx);
     batch_lbj(&batch, function, info, info2);
@@ -461,6 +462,66 @@ TEST(test_field_messages) {
     CHECK_STR(f->train, "19555");
     CHECK_INT(f->function, LBJ_FUNC_DOWN);
     CHECK(!(f->flags & (LbjHasSpeed | LbjHasKm | LbjHasInfo2)));
+}
+
+TEST(test_train_number_repairs) {
+    Receiver rx;
+    Batch batch;
+
+    /* Two repaired bits in the codeword with the number: read, but marked */
+    receiver_init(&rx);
+    batch_lbj(&batch, LBJ_FUNC_UP, FIELD_INFO_1, FIELD_INFO2_1);
+    batch.cw[1] ^= 0x00040200UL;
+    batch.cw[3] ^= 0x00000100UL;
+    bits_clear(&stream);
+    bits_transmission(&stream, &batch, 16);
+    channel_send(&rx.pocsag, &stream, &channel_clean);
+    receiver_silence(&rx);
+    CHECK_INT(rx.frame_count, 1);
+    CHECK_STR(rx.frames[0].train, "36580");
+    CHECK_INT(rx.frames[0].train_fixed, 2);
+    CHECK_INT(rx.frames[0].fixed_bits, 3);
+    CHECK(!rx.frames[0].train_lost);
+
+    /* Repairs elsewhere say nothing about the number */
+    receiver_init(&rx);
+    batch_lbj(&batch, LBJ_FUNC_UP, FIELD_INFO_1, FIELD_INFO2_1);
+    batch.cw[2] ^= 0x00040200UL;
+    batch.cw[7] ^= 0x00040200UL;
+    bits_clear(&stream);
+    bits_transmission(&stream, &batch, 16);
+    channel_send(&rx.pocsag, &stream, &channel_clean);
+    receiver_silence(&rx);
+    CHECK_INT(rx.frame_count, 1);
+    CHECK_INT(rx.frames[0].train_fixed, 0);
+    CHECK_INT(rx.frames[0].fixed_bits, 4);
+
+    /* ... except for a six digit number, which reaches into the second codeword */
+    const LbjFrame* f = receive_one(&rx, LBJ_FUNC_UP, "123456 80  1234", NULL);
+    CHECK_STR(f->train, "123456");
+    CHECK_INT(f->train_fixed, 0);
+    receiver_init(&rx);
+    batch_lbj(&batch, LBJ_FUNC_UP, "123456 80  1234", NULL);
+    batch.cw[2] ^= 0x00040200UL;
+    bits_clear(&stream);
+    bits_transmission(&stream, &batch, 16);
+    channel_send(&rx.pocsag, &stream, &channel_clean);
+    receiver_silence(&rx);
+    CHECK_INT(rx.frame_count, 1);
+    CHECK_STR(rx.frames[0].train, "123456");
+    CHECK_INT(rx.frames[0].train_fixed, 2);
+
+    /* What a wrong repair made of 60264 in the field: no number, and known to be lost */
+    f = receive_one(&rx, LBJ_FUNC_UP, "60)50  61   264", FIELD_INFO2_1);
+    CHECK(!(f->flags & LbjHasTrain));
+    CHECK(f->train_lost);
+    CHECK_INT(f->speed, 61);
+    CHECK(f->flags & LbjHasLoco);
+
+    /* No number set is not a lost number */
+    f = receive_one(&rx, LBJ_FUNC_UP, "----- --- -----", FIELD_INFO2_1);
+    CHECK(!(f->flags & LbjHasTrain));
+    CHECK(!f->train_lost);
 }
 
 TEST(test_inverted_polarity) {
@@ -937,6 +998,169 @@ TEST(test_store_loco_only) {
     CHECK_STR(name, "#299-0012");
 }
 
+/* The pass of 60264 on 2026-12-12: the second transmission arrived with the
+ * train number wrecked by a wrong repair, the third without the info message */
+TEST(test_store_lost_number) {
+    LbjStore store;
+    uint32_t id1, id;
+    char name[LBJ_TRAIN_NAME_SIZE];
+    lbj_store_init(&store);
+
+    LbjFrame f = frame_info("60264", LBJ_FUNC_UP, 61, 266);
+    CHECK_INT(lbj_store_add(&store, &f, 1000, -102, &id1), LbjStoreNew);
+
+    f = frame_info2("", "23908487");
+    f.flags |= LbjHasDirection | LbjHasSpeed | LbjHasKm;
+    f.function = LBJ_FUNC_UP;
+    f.speed = 61;
+    f.km_x10 = 264;
+    f.train_lost = true;
+    CHECK_INT(lbj_store_add(&store, &f, 13000, -104, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    CHECK_INT(store.trains[0].km_x10, 264);
+    CHECK_STR(store.trains[0].loco, "23908487");
+
+    f = frame_info2("", "23908487");
+    f.flags |= LbjHasDirection;
+    f.function = LBJ_FUNC_UP;
+    CHECK_INT(lbj_store_add(&store, &f, 25000, -103, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+
+    /* Speed and kilometre mark alone still belong to it */
+    memset(&f, 0, sizeof(f));
+    f.flags = LbjHasDirection | LbjHasSpeed | LbjHasKm;
+    f.function = LBJ_FUNC_UP;
+    f.speed = 58;
+    f.km_x10 = 260;
+    f.train_lost = true;
+    CHECK_INT(lbj_store_add(&store, &f, 37000, -106, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    CHECK_INT(store.trains[0].speed, 58);
+    CHECK_INT(store.trains[0].count, 4);
+    f.function = LBJ_FUNC_DOWN;
+    CHECK_INT(lbj_store_add(&store, &f, 38000, -106, NULL), LbjStoreIgnored);
+    CHECK_INT(store.count, 1);
+    lbj_train_name(&store.trains[0], name, sizeof(name));
+    CHECK_STR(name, "60264");
+
+    /* Not for a train in the other direction, another locomotive, or much later */
+    f = frame_info2("", "23500227");
+    f.flags |= LbjHasDirection;
+    f.function = LBJ_FUNC_DOWN;
+    f.train_lost = true;
+    CHECK_INT(lbj_store_add(&store, &f, 26000, -100, NULL), LbjStoreNew);
+    f = frame_info2("", "16700011");
+    f.flags |= LbjHasDirection;
+    f.function = LBJ_FUNC_UP;
+    f.train_lost = true;
+    CHECK_INT(lbj_store_add(&store, &f, 27000, -100, NULL), LbjStoreNew);
+    CHECK_INT(store.count, 3);
+
+    lbj_store_init(&store);
+    f = frame_info("60264", LBJ_FUNC_UP, 61, 266);
+    lbj_store_add(&store, &f, 1000, -102, NULL);
+    f = frame_info2("", "23908487");
+    f.flags |= LbjHasDirection;
+    f.function = LBJ_FUNC_UP;
+    f.train_lost = true;
+    CHECK_INT(
+        lbj_store_add(&store, &f, 1000 + LBJ_STORE_SAME_TRAIN_MS + 1, -100, NULL), LbjStoreNew);
+}
+
+TEST(test_store_unsure_number) {
+    LbjStore store;
+    uint32_t id1, id;
+    char name[LBJ_TRAIN_NAME_SIZE];
+
+    /* First heard with a doubtful number: listed with a '?', settled by the next reading */
+    lbj_store_init(&store);
+    LbjFrame f = frame_info("52410", LBJ_FUNC_UP, 60, 268);
+    f.train_fixed = 2;
+    CHECK_INT(lbj_store_add(&store, &f, 1000, -110, &id1), LbjStoreNew);
+    lbj_train_name(&store.trains[0], name, sizeof(name));
+    CHECK_STR(name, "52410?");
+    f = frame_info("52412", LBJ_FUNC_UP, 60, 266);
+    CHECK_INT(lbj_store_add(&store, &f, 12000, -80, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    CHECK_INT(store.count, 1);
+    lbj_train_name(&store.trains[0], name, sizeof(name));
+    CHECK_STR(name, "52412");
+
+    /* A doubtful number in the middle of a pass does not make a second train */
+    f = frame_info("52812", LBJ_FUNC_UP, 66, 264);
+    f.train_fixed = 2;
+    CHECK_INT(lbj_store_add(&store, &f, 24000, -101, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    CHECK_INT(store.trains[0].km_x10, 264);
+    lbj_train_name(&store.trains[0], name, sizeof(name));
+    CHECK_STR(name, "52412");
+
+    /* The same doubtful number twice is right */
+    lbj_store_init(&store);
+    f = frame_info("19555", LBJ_FUNC_DOWN, 0, 0);
+    f.train_fixed = 2;
+    lbj_store_add(&store, &f, 1000, -110, &id1);
+    CHECK(store.trains[0].number_unsure);
+    CHECK_INT(lbj_store_add(&store, &f, 9000, -108, &id), LbjStoreUpdated);
+    CHECK(!store.trains[0].number_unsure);
+
+    /* Two doubtful numbers: the newer one is shown, still in doubt */
+    lbj_store_init(&store);
+    f = frame_info("45581", LBJ_FUNC_DOWN, 76, 262);
+    f.train_fixed = 2;
+    lbj_store_add(&store, &f, 1000, -109, &id1);
+    f = frame_info("45981", LBJ_FUNC_DOWN, 76, 265);
+    f.train_fixed = 2;
+    CHECK_INT(lbj_store_add(&store, &f, 11000, -108, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    lbj_train_name(&store.trains[0], name, sizeof(name));
+    CHECK_STR(name, "45981?");
+
+    /* Two good numbers are two trains, and so is a doubtful one the other way
+     * or long after */
+    lbj_store_init(&store);
+    f = frame_info("36580", LBJ_FUNC_UP, 35, 268);
+    lbj_store_add(&store, &f, 1000, -97, NULL);
+    f = frame_info("36582", LBJ_FUNC_UP, 35, 300);
+    CHECK_INT(lbj_store_add(&store, &f, 6000, -90, NULL), LbjStoreNew);
+    f = frame_info("38043", LBJ_FUNC_DOWN, 51, 269);
+    f.train_fixed = 2;
+    CHECK_INT(lbj_store_add(&store, &f, 7000, -109, NULL), LbjStoreNew);
+    f = frame_info("52410", LBJ_FUNC_UP, 5, 0);
+    f.train_fixed = 2;
+    CHECK_INT(
+        lbj_store_add(&store, &f, 6000 + LBJ_STORE_SAME_TRAIN_MS + 1, -110, NULL), LbjStoreNew);
+    CHECK_INT(store.count, 4);
+
+    /* The locomotive settles it: same one, the good number stays ... */
+    lbj_store_init(&store);
+    f = frame_info("66089", LBJ_FUNC_DOWN, 28, 264);
+    f.flags |= LbjHasLoco;
+    snprintf(f.loco, sizeof(f.loco), "23500264");
+    lbj_store_add(&store, &f, 1000, -98, &id1);
+    f = frame_info("66489", LBJ_FUNC_DOWN, 27, 266);
+    f.flags |= LbjHasLoco;
+    snprintf(f.loco, sizeof(f.loco), "23500264");
+    f.train_fixed = 2;
+    CHECK_INT(lbj_store_add(&store, &f, 200000, -100, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    CHECK_STR(store.trains[0].number, "66089");
+    /* ... a good new number on the same locomotive replaces it ... */
+    f = frame_info("66090", LBJ_FUNC_UP, 20, 266);
+    f.flags |= LbjHasLoco;
+    snprintf(f.loco, sizeof(f.loco), "23500264");
+    CHECK_INT(lbj_store_add(&store, &f, 400000, -90, &id), LbjStoreUpdated);
+    CHECK_INT(id, id1);
+    CHECK_STR(store.trains[0].number, "66090");
+    /* ... and another locomotive is another train */
+    f = frame_info("66490", LBJ_FUNC_UP, 20, 268);
+    f.flags |= LbjHasLoco;
+    snprintf(f.loco, sizeof(f.loco), "23908648");
+    f.train_fixed = 2;
+    CHECK_INT(lbj_store_add(&store, &f, 410000, -105, NULL), LbjStoreNew);
+    CHECK_INT(store.count, 2);
+}
+
 TEST(test_store_time_and_overflow) {
     LbjStore store;
     lbj_store_init(&store);
@@ -978,6 +1202,7 @@ int main(void) {
         run_test_full_batch_clean,
         run_test_class_and_second_sample,
         run_test_field_messages,
+        run_test_train_number_repairs,
         run_test_inverted_polarity,
         run_test_short_transmission_then_noise,
         run_test_jitter_and_glitches,
@@ -997,6 +1222,8 @@ int main(void) {
         run_test_random_batches_give_nothing,
         run_test_store_basic,
         run_test_store_loco_only,
+        run_test_store_lost_number,
+        run_test_store_unsure_number,
         run_test_store_time_and_overflow,
     };
 

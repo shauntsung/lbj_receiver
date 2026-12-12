@@ -39,9 +39,30 @@ static int lbj_store_find_loco(
     return -1;
 }
 
-static void lbj_store_merge(LbjTrain* train, const LbjFrame* frame) {
-    if(frame->flags & LbjHasTrain) {
+/* The train last heard in the frame's direction, if that was a moment ago and
+ * the locomotives do not say otherwise */
+static int
+    lbj_store_find_same_direction(const LbjStore* store, const LbjFrame* frame, uint32_t now) {
+    if(!(frame->flags & LbjHasDirection)) return -1;
+    for(uint8_t i = 0; i < store->count; i++) {
+        const LbjTrain* train = &store->trains[i];
+        if(!lbj_store_recent(train, now, LBJ_STORE_SAME_TRAIN_MS)) continue;
+        if(!(train->flags & LbjHasDirection) || train->function != frame->function) continue;
+        if((train->flags & frame->flags & LbjHasLoco) && strcmp(train->loco, frame->loco) != 0)
+            continue;
+        return i;
+    }
+    return -1;
+}
+
+static void lbj_store_merge(LbjTrain* train, const LbjFrame* frame, bool keep_number) {
+    if((frame->flags & LbjHasTrain) && !keep_number) {
+        bool unsure = frame->train_fixed >= LBJ_TRAIN_UNSURE_BITS;
+        /* The same number read twice is right */
+        if((train->flags & LbjHasTrain) && strcmp(train->number, frame->train) == 0)
+            unsure = false;
         memcpy(train->number, frame->train, sizeof(train->number));
+        train->number_unsure = unsure;
     }
     if(frame->flags & LbjHasDirection) {
         /* Keep a proper up/down over the odd function code of a later message */
@@ -82,22 +103,49 @@ LbjStoreResult lbj_store_add(
 
     bool has_train = (frame->flags & LbjHasTrain) != 0;
     bool has_loco = (frame->flags & LbjHasLoco) != 0;
-    if(!has_train && !has_loco) {
-        return (frame->flags & LbjHasTime) ? LbjStoreTime : LbjStoreIgnored;
-    }
 
     int index = -1;
+    bool keep_number = false; /* the train's number stands, the frame's is dropped */
     if(has_train) {
+        bool unsure = frame->train_fixed >= LBJ_TRAIN_UNSURE_BITS;
         index = lbj_store_find_number(store, frame->train, now);
-        /* A locomotive first heard without a train number now has one */
-        if(index < 0 && has_loco) index = lbj_store_find_loco(store, frame->loco, now, true);
-    } else {
+        if(index < 0 && has_loco) {
+            /* A locomotive first heard without a train number now has one, or a
+             * new one. A doubtful reading does not replace a good one. */
+            index = lbj_store_find_loco(store, frame->loco, now, false);
+            if(index >= 0) {
+                const LbjTrain* train = &store->trains[index];
+                keep_number = unsure && (train->flags & LbjHasTrain) && !train->number_unsure;
+            }
+        }
+        if(index < 0) {
+            /* Two numbers in the same direction within a moment, one of them
+             * doubtful: one train, and the better reading is its number */
+            int same = lbj_store_find_same_direction(store, frame, now);
+            if(same >= 0 && (store->trains[same].flags & LbjHasTrain)) {
+                if(unsure) {
+                    index = same;
+                    keep_number = !store->trains[same].number_unsure;
+                } else if(store->trains[same].number_unsure) {
+                    index = same;
+                }
+            }
+        }
+    } else if(has_loco) {
         /* Extended message on its own: it follows the info message of the same train */
         if(store->count && lbj_store_recent(&store->trains[0], now, LBJ_STORE_ATTACH_WINDOW_MS)) {
             const LbjTrain* last = &store->trains[0];
             if(!(last->flags & LbjHasLoco) || strcmp(last->loco, frame->loco) == 0) index = 0;
         }
         if(index < 0) index = lbj_store_find_loco(store, frame->loco, now, false);
+    }
+    /* The number was sent but not readable: the train heard a moment ago */
+    if(index < 0 && !has_train && frame->train_lost) {
+        index = lbj_store_find_same_direction(store, frame, now);
+    }
+    /* What is left without a number and a locomotive belongs to no train */
+    if(index < 0 && !has_train && !has_loco) {
+        return (frame->flags & LbjHasTime) ? LbjStoreTime : LbjStoreIgnored;
     }
 
     LbjTrain train;
@@ -115,7 +163,7 @@ LbjStoreResult lbj_store_add(
         index = (store->count < LBJ_STORE_CAPACITY) ? store->count++ : LBJ_STORE_CAPACITY - 1;
     }
 
-    lbj_store_merge(&train, frame);
+    lbj_store_merge(&train, frame, keep_number);
     train.last_seen = now;
     train.rssi = rssi;
     if(train.count < UINT16_MAX) train.count++;
@@ -140,9 +188,10 @@ void lbj_train_name(const LbjTrain* train, char* text, size_t size) {
         snprintf(
             text,
             size,
-            "%s%s",
+            "%s%s%s",
             (train->flags & LbjHasClass) ? train->train_class : "",
-            train->number);
+            train->number,
+            train->number_unsure ? "?" : "");
     } else if(train->flags & LbjHasLoco) {
         lbj_loco_format(train->loco, text, size);
     } else {
