@@ -113,7 +113,9 @@ made from Fusion Pixel Font with `tools/make_font.py`.
   seven messages at −92 dBm or stronger were free of errors, from −102 dBm down
   nearly every one needed repairs, and the weakest one decoded was at
   −113 dBm. A train was heard along at most 0.6 km of line, one to five
-  messages per pass.
+  messages per pass. The Flipper was 50 to 100 m from the track with buildings
+  and a highway around it, so this reach is that of a blocked view, not the
+  limit of the radio.
 - Not tested: the 102 and 270 kHz bandwidths, the frequency trim, an external
   CC1101 module, and how far the reception reaches with a clear view of the
   line.
