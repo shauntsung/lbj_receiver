@@ -1161,6 +1161,87 @@ TEST(test_store_unsure_number) {
     CHECK_INT(store.count, 2);
 }
 
+/* Every train message of the field log of 2026-12-12 (Beijing, 17:00 to 18:03),
+ * as decoded on the spot: seconds after 17:00, direction, number, speed, km,
+ * locomotive. -1 and "" stand for what a message did not give. */
+TEST(test_store_field_log) {
+    static const struct {
+        uint32_t second;
+        uint8_t function;
+        const char* train;
+        int speed;
+        int km_x10;
+        const char* loco;
+        bool lost;
+    } rows[] = {
+        {40, LBJ_FUNC_UP, "36580", 35, 268, "23908651", false},
+        {45, LBJ_FUNC_DOWN, "38043", 51, 269, "23500227", false},
+        {61, LBJ_FUNC_UP, "36580", 37, 266, "23908651", false},
+        {79, LBJ_FUNC_UP, "36580", 41, 264, "23908651", false},
+        {95, LBJ_FUNC_UP, "36580", 45, 262, "23908651", false},
+        {945, LBJ_FUNC_DOWN, "19555", -1, -1, "", false},
+        {950, LBJ_FUNC_UP, "52412", 60, 268, "", false},
+        {953, LBJ_FUNC_DOWN, "19555", -1, -1, "", false},
+        {961, LBJ_FUNC_DOWN, "19555", -1, -1, "", false},
+        {962, LBJ_FUNC_UP, "52412", 60, 266, "", false},
+        {969, LBJ_FUNC_DOWN, "19555", -1, -1, "", false},
+        {974, LBJ_FUNC_UP, "52412", 66, 264, "", false},
+        {977, LBJ_FUNC_DOWN, "19555", -1, -1, "", false},
+        {1151, LBJ_FUNC_DOWN, "45581", 76, 262, "", false},
+        {1161, LBJ_FUNC_DOWN, "45581", 76, 265, "23908648", false},
+        {1172, LBJ_FUNC_DOWN, "45581", 76, 267, "23908648", false},
+        {1546, LBJ_FUNC_UP, "53404", 9, 269, "16700011", false},
+        {2071, LBJ_FUNC_DOWN, "66089", 28, 264, "23500264", false},
+        {2098, LBJ_FUNC_DOWN, "66089", 27, 266, "23500264", false},
+        {2126, LBJ_FUNC_DOWN, "66089", 26, 268, "", false},
+        {3234, LBJ_FUNC_UP, "60264", 61, 266, "", false},
+        {3246, LBJ_FUNC_UP, "", 61, 264, "23908487", true}, /* "60)50  61   264" */
+        {3258, LBJ_FUNC_UP, "", -1, -1, "23908487", false}, /* extended message only */
+        {3767, LBJ_FUNC_UP, "52410", 5, -1, "", false},
+    };
+    LbjStore store;
+    lbj_store_init(&store);
+    int new_trains = 0;
+
+    for(size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        LbjFrame f;
+        memset(&f, 0, sizeof(f));
+        f.flags = LbjHasDirection;
+        f.function = rows[i].function;
+        f.train_lost = rows[i].lost;
+        if(rows[i].train[0]) {
+            f.flags |= LbjHasTrain;
+            snprintf(f.train, sizeof(f.train), "%s", rows[i].train);
+        }
+        if(rows[i].speed >= 0) {
+            f.flags |= LbjHasSpeed;
+            f.speed = (uint16_t)rows[i].speed;
+        }
+        if(rows[i].km_x10 >= 0) {
+            f.flags |= LbjHasKm;
+            f.km_x10 = (uint32_t)rows[i].km_x10;
+        }
+        if(rows[i].loco[0]) {
+            f.flags |= LbjHasLoco | LbjHasInfo2;
+            snprintf(f.loco, sizeof(f.loco), "%s", rows[i].loco);
+        }
+        LbjStoreResult result = lbj_store_add(&store, &f, rows[i].second * 1000, -100, NULL);
+        CHECK(result == LbjStoreNew || result == LbjStoreUpdated);
+        if(result == LbjStoreNew) new_trains++;
+    }
+
+    /* Nine trains went by, and that is what the list shows, newest first */
+    static const char* const expected[] = {
+        "52410", "60264", "66089", "53404", "45581", "19555", "52412", "36580", "38043"};
+    CHECK_INT(new_trains, 9);
+    CHECK_INT(store.count, 9);
+    for(size_t i = 0; i < 9 && i < store.count; i++)
+        CHECK_STR(store.trains[i].number, expected[i]);
+    CHECK_STR(store.trains[1].loco, "23908487");
+    CHECK_INT(store.trains[1].count, 3);
+    CHECK_INT(store.trains[1].km_x10, 264);
+}
+
 TEST(test_store_time_and_overflow) {
     LbjStore store;
     lbj_store_init(&store);
@@ -1224,6 +1305,7 @@ int main(void) {
         run_test_store_loco_only,
         run_test_store_lost_number,
         run_test_store_unsure_number,
+        run_test_store_field_log,
         run_test_store_time_and_overflow,
     };
 
