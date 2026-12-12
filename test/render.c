@@ -180,6 +180,36 @@ static void fill_detail(
     "\xC9\xF2\xB4\xF3\xCF\xDF" \
     "2"
 
+/* The shim's clock stands still on this day */
+#define LOG_FILE   APP_DATA_PATH("lbj_2026-12-08.csv")
+#define OLD_HEADER "date,time,direction,train\n"
+
+static size_t count_text(const char* text, const char* needle) {
+    size_t count = 0;
+    for(const char* p = strstr(text, needle); p; p = strstr(p + 1, needle))
+        count++;
+    return count;
+}
+
+/* The header of this version once, below the one an older version left behind,
+ * and the repaired bits of a train number in the last column */
+static void check_log_file(void) {
+    static char text[8192];
+    FILE* file = fopen(LOG_FILE, "rb");
+    CHECK(file != NULL);
+    if(!file) return;
+    size_t size = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    text[size] = '\0';
+
+    CHECK(strncmp(text, OLD_HEADER, strlen(OLD_HEADER)) == 0);
+    CHECK(strncmp(text + strlen(OLD_HEADER), "date,time,direction,train,class,", 32) == 0);
+    CHECK(count_text(text, "raw_info,raw_info2,train_fixed_bits\n") == 1);
+    CHECK(count_text(text, "\"86744   0   117\",\"\",0\n") == 1);
+    CHECK(count_text(text, "\"41021  64  2401\",\"\",2\n") == 1);
+    CHECK(count_text(text, "14:03,\"\",\"\",\n") == 1); /* no train, no count */
+}
+
 int main(int argc, char** argv) {
     const char* folder = (argc > 1) ? argv[1] : ".";
     Canvas* canvas = shim_canvas_alloc();
@@ -193,6 +223,14 @@ int main(int argc, char** argv) {
 
     CHECK(lbj_font_is_loaded(font));
     lbj_store_init(&store);
+
+    /* A log begun by an older version of the app */
+    FILE* old_log = fopen(LOG_FILE, "wb");
+    CHECK(old_log != NULL);
+    if(old_log) {
+        fputs(OLD_HEADER, old_log);
+        fclose(old_log);
+    }
 
     /* Nothing heard yet */
     fill_main(&main_model, &store, now);
@@ -241,7 +279,10 @@ int main(int argc, char** argv) {
 
     now += 30000;
     frame = frame_info("41021", LBJ_FUNC_DOWN, 64, 2401);
+    frame.train_fixed = LBJ_TRAIN_UNSURE_BITS; /* shown as "41021?" */
+    snprintf(frame.raw_info, sizeof(frame.raw_info), "41021  64  2401");
     CHECK(lbj_store_add(&store, &frame, now, -84, NULL) == LbjStoreNew);
+    CHECK(lbj_log_write(log, &frame, -84));
 
     now += 20000;
     frame = frame_info("1462", LBJ_FUNC_UP, 118, 2356);
@@ -314,6 +355,8 @@ int main(int argc, char** argv) {
     const uint8_t blank[LBJ_ROUTE_BYTES] = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
     CHECK(lbj_font_render_route(font, blank, glyphs) == 0);
     furi_string_free(text);
+
+    check_log_file();
 
     lbj_log_free(log);
     lbj_font_free(font);

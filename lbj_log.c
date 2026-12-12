@@ -10,13 +10,14 @@
 #define LOG_HEADER                                                                 \
     "date,time,direction,train,class,speed_kmh,km,loco,loco_type,loco_end,route,"  \
     "route_gb2312,longitude,latitude,rssi_dbm,fixed_bits,bad_codewords,rail_time," \
-    "raw_info,raw_info2\n"
+    "raw_info,raw_info2,train_fixed_bits\n"
 
 struct LbjLog {
     Storage* storage;
     LbjFont* font;
     File* file;
     FuriString* path;
+    FuriString* checked; /**< the file whose header is known to be this version's */
     FuriString* line;
     FuriString* route;
 };
@@ -27,6 +28,7 @@ LbjLog* lbj_log_alloc(Storage* storage, LbjFont* font) {
     log->font = font;
     log->file = storage_file_alloc(storage);
     log->path = furi_string_alloc();
+    log->checked = furi_string_alloc();
     log->line = furi_string_alloc();
     log->route = furi_string_alloc();
     return log;
@@ -36,6 +38,7 @@ void lbj_log_free(LbjLog* log) {
     furi_check(log);
     furi_string_free(log->route);
     furi_string_free(log->line);
+    furi_string_free(log->checked);
     furi_string_free(log->path);
     storage_file_free(log->file);
     free(log);
@@ -116,7 +119,22 @@ static void lbj_log_format(LbjLog* log, const LbjFrame* frame, int16_t rssi, con
     if(frame->flags & LbjHasTime) {
         furi_string_cat_printf(line, "%02u:%02u", frame->hour, frame->minute);
     }
-    furi_string_cat_printf(line, ",\"%s\",\"%s\"\n", frame->raw_info, frame->raw_info2);
+    furi_string_cat_printf(line, ",\"%s\",\"%s\",", frame->raw_info, frame->raw_info2);
+    if(frame->flags & LbjHasTrain) furi_string_cat_printf(line, "%u", frame->train_fixed);
+    furi_string_cat(line, "\n");
+}
+
+/* A file begun by another version of the app has other columns */
+static bool lbj_log_header_matches(LbjLog* log) {
+    char begin[sizeof(LOG_HEADER)] = {0};
+    bool matches = false;
+    if(storage_file_open(
+           log->file, furi_string_get_cstr(log->path), FSAM_READ, FSOM_OPEN_EXISTING)) {
+        size_t size = storage_file_read(log->file, begin, strlen(LOG_HEADER));
+        matches = size == strlen(LOG_HEADER) && memcmp(begin, LOG_HEADER, size) == 0;
+    }
+    storage_file_close(log->file);
+    return matches;
 }
 
 bool lbj_log_write(LbjLog* log, const LbjFrame* frame, int16_t rssi) {
@@ -128,12 +146,19 @@ bool lbj_log_write(LbjLog* log, const LbjFrame* frame, int16_t rssi) {
         log->path, APP_DATA_PATH("lbj_%04u-%02u-%02u.csv"), now.year, now.month, now.day);
     lbj_log_format(log, frame, rssi, &now);
 
+    /* The first frame for a file writes the header, also into a file that has
+     * another one: the columns below it are then named correctly */
+    const char* path = furi_string_get_cstr(log->path);
+    bool header = false;
+    if(strcmp(path, furi_string_get_cstr(log->checked)) != 0) {
+        header = !lbj_log_header_matches(log);
+    }
+
     /* Opened and closed for every frame: nothing is lost when the app is killed */
     bool ok = false;
-    if(storage_file_open(
-           log->file, furi_string_get_cstr(log->path), FSAM_WRITE, FSOM_OPEN_APPEND)) {
+    if(storage_file_open(log->file, path, FSAM_WRITE, FSOM_OPEN_APPEND)) {
         ok = true;
-        if(storage_file_size(log->file) == 0) {
+        if(header) {
             ok = storage_file_write(log->file, LOG_HEADER, strlen(LOG_HEADER)) ==
                  strlen(LOG_HEADER);
         }
@@ -142,6 +167,10 @@ bool lbj_log_write(LbjLog* log, const LbjFrame* frame, int16_t rssi) {
     }
     storage_file_close(log->file);
 
-    if(!ok) FURI_LOG_W(TAG, "Could not write to %s", furi_string_get_cstr(log->path));
+    if(ok) {
+        furi_string_printf(log->checked, "%s", path);
+    } else {
+        FURI_LOG_W(TAG, "Could not write to %s", path);
+    }
     return ok;
 }
