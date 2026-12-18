@@ -16,6 +16,11 @@ See [What is tested](#what-is-tested).
 
 ## Screens
 
+![Train list](screenshots/list.png) ![Details](screenshots/detail.png)
+![Settings](screenshots/settings.png)
+
+(taken from the device with sample trains in the list)
+
 **List** – one row per train, newest on top (16 at most):
 
     ▲ K1462      116   235.5   8s
