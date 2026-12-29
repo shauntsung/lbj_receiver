@@ -82,8 +82,8 @@ that is newer.
 
 The table is made by `tools/make_timetable.py` from an open dataset;
 `tools/extra_trains.csv` adds the numbers that dataset lacks, looked up on 12306
-at the end of December 2026. The page is in `web/`, and
-`.github/workflows/timetable.yml` rebuilds and publishes both twice a week.
+at the end of December 2026. The page is in `web/`;
+`tools/publish_page.sh` builds its table and publishes both on GitHub Pages.
 
 ## Log
 
