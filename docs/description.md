@@ -18,7 +18,7 @@ A new train lights the display, blinks green, vibrates and beeps: one beep for a
 
 ## Origin and destination
 
-Trains do not send where they come from or go to: the app looks it up by class letter and number in a timetable on the SD card. Freight trains are in no public timetable, so nothing is shown for them. One timetable comes with the app. To update it, open Settings, Timetable and scan the QR code: the page behind it writes the newest one to the Flipper over USB or Bluetooth in Chrome, or offers it as a file for the Flipper mobile app.
+Trains do not send where they come from or go to: the app looks it up by class letter and number in a timetable on the SD card. Freight trains are in no public timetable, so nothing is shown for them. Every version of the app brings the timetable of its day. To get a newer one in between, open Settings, Timetable and scan the QR code: the page behind it writes it to the Flipper over USB or Bluetooth in Chrome, or offers it as a file for the Flipper mobile app.
 
 ## Log
 
@@ -31,6 +31,6 @@ With logging on, every received message is appended to a CSV file per day in the
 - Route and station names are shown in Chinese. All other text is English.
 - The signal exists only in mainland China. Radio rules differ between countries; check what applies to you before listening to railway channels.
 
-Timetable data: [chinese-railway-gtfs](https://github.com/wensimehrp/chinese-railway-gtfs) by wensimehrp, CC BY 4.0, reduced to the first and last station of each train.
+Timetable data: [chinese-railway-gtfs](https://github.com/wensimehrp/chinese-railway-gtfs) by wensimehrp, CC BY 4.0, reduced to the first and last station of each train; trains missing there were looked up on 12306.
 
 Source code and details: [github.com/shauntsung/lbj_receiver](https://github.com/shauntsung/lbj_receiver)

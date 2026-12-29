@@ -70,7 +70,8 @@ a train whose class letter was not received: the same digits can belong to
 several trains. The table is a planned timetable; diverted or shortened runs are
 not in it.
 
-One table comes with the app. To replace it with a newer one, open Settings →
+Every version of the app brings the timetable of its day, so updating the app is
+enough. To get a newer one between two versions, open Settings →
 Timetable and scan the code, or go to
 <https://shauntsung.github.io/lbj_receiver/>. In Chrome on a computer or an
 Android phone the page writes the table to the Flipper over USB or Bluetooth. On
@@ -79,7 +80,9 @@ mobile app puts it on the SD card. The app may stay open meanwhile: it uses the
 newest complete `timetable*.bin` in `/ext/apps_data/lbj_receiver`, or its own if
 that is newer.
 
-The page is in `web/`, the table is made by `tools/make_timetable.py`, and
+The table is made by `tools/make_timetable.py` from an open dataset;
+`tools/extra_trains.csv` adds the numbers that dataset lacks, looked up on 12306
+at the end of December 2026. The page is in `web/`, and
 `.github/workflows/timetable.yml` rebuilds and publishes both twice a week.
 
 ## Log
@@ -185,7 +188,9 @@ GPL-3.0, see `LICENSE`.
 - Origins and destinations come from
   [chinese-railway-gtfs](https://github.com/wensimehrp/chinese-railway-gtfs) by
   wensimehrp, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reduced
-  to the first and last station of each train.
+  to the first and last station of each train. Trains it does not have
+  (`tools/extra_trains.csv`) were looked up in the train search of
+  [12306](https://www.12306.cn/); they are not covered by that licence.
 - Route and station names are drawn with
   [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font), SIL Open
   Font License 1.1 (`files/gb2312_12.OFL.txt`).
