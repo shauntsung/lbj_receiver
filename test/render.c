@@ -1,7 +1,7 @@
 /**
  * Host check of the parts that need the Flipper to run: draws the app's screens
- * into PNG files with the firmware's fonts, and runs the font file and log code
- * against the real font file. See the Makefile for the stand-ins it is built with.
+ * into PNG files with the firmware's fonts, and runs the font file, timetable and
+ * log code against the real files. See the Makefile for the stand-ins it is built with.
  *
  *     make -C test render
  */
@@ -12,6 +12,7 @@
 #include "../lbj_font.h"
 #include "../lbj_log.h"
 #include "../lbj_store.h"
+#include "../lbj_timetable.h"
 #include "../views/lbj_draw.h"
 
 #define SCALE  4
@@ -162,6 +163,7 @@ static void fill_detail(
     const LbjStore* store,
     uint8_t index,
     LbjFont* font,
+    LbjTimetable* timetable,
     uint32_t now) {
     memset(model, 0, sizeof(*model));
     model->train = store->trains[index];
@@ -170,6 +172,13 @@ static void fill_detail(
     model->now = now;
     if(model->train.flags & LbjHasRoute) {
         model->route_cells = lbj_font_render_route(font, model->train.route, model->route_glyphs);
+    }
+    LbjTrainEnds ends;
+    if(timetable &&
+       lbj_timetable_find(timetable, model->train.train_class, model->train.number, &ends)) {
+        model->origin_cells = lbj_font_render_station(font, ends.origin, model->origin_glyphs);
+        model->destination_cells =
+            lbj_font_render_station(font, ends.destination, model->destination_glyphs);
     }
 }
 
@@ -210,6 +219,80 @@ static void check_log_file(void) {
     CHECK(count_text(text, "14:03,\"\",\"\",\n") == 1); /* no train, no count */
 }
 
+#define TABLE_SYNCED  APP_DATA_PATH("timetable.bin")
+#define TABLE_SYNCED2 APP_DATA_PATH("timetable 2.bin")
+
+/* Two stations and three trains, two of them with neighbouring numbers */
+static void write_table(const char* path, uint32_t date, size_t cut) {
+    uint8_t table[16 + 2 * 10 + 3 * 8] = {'L', 'B', 'J', 'T', 1, 10, 8, 0};
+    memcpy(table + 8, &date, 4);
+    table[12] = 2;
+    table[14] = 3;
+    memcpy(table + 16, "\xB1\xB1\xBE\xA9", 4); /* Beijing */
+    memcpy(table + 26, "\xCE\xDA\xC2\xB3\xC4\xBE\xC6\xEB\xC4\xCF", 10); /* longest */
+    const uint8_t trains[3][8] = {
+        {'G', 0, 1, 0, 0, 0, 1, 0}, {'G', 0, 2, 0, 1, 0, 0, 0}, {'K', 0, 0xB6, 5, 1, 0, 1, 0}};
+    memcpy(table + 36, trains, sizeof(trains));
+    FILE* file = fopen(path, "wb");
+    CHECK(file != NULL);
+    if(!file) return;
+    fwrite(table, 1, sizeof(table) - cut, file);
+    fclose(file);
+}
+
+static void check_timetable(void) {
+    LbjTrainEnds ends;
+    remove(TABLE_SYNCED);
+    remove(TABLE_SYNCED2);
+
+    LbjTimetable* timetable = lbj_timetable_alloc(NULL);
+    const LbjTimetableInfo* info = lbj_timetable_get_info(timetable);
+    const uint32_t bundled = info->date;
+    CHECK(bundled >= 20261228);
+    CHECK(info->trains > 10000);
+    CHECK(!info->synced);
+    /* G1 leaves Beijing, from whichever of its stations */
+    CHECK(lbj_timetable_find(timetable, "G", "1", &ends));
+    CHECK(memcmp(ends.origin, "\xB1\xB1\xBE\xA9", 4) == 0);
+
+    /* Refused: older, cut short, not a table, wrong name */
+    write_table(TABLE_SYNCED, 20250101, 0);
+    write_table(TABLE_SYNCED2, 20990101, 1);
+    write_table(APP_DATA_PATH("timetable.new"), 20990101, 0);
+    lbj_timetable_rescan(timetable);
+    CHECK(info->date == bundled && !info->synced);
+
+    /* Two newer ones: the newest counts */
+    write_table(TABLE_SYNCED, 20980101, 0);
+    write_table(TABLE_SYNCED2, 20990101, 0);
+    lbj_timetable_rescan(timetable);
+    CHECK(info->date == 20990101 && info->synced && info->trains == 3);
+    CHECK(lbj_timetable_find(timetable, "G", "1", &ends));
+    CHECK(memcmp(ends.origin, "\xB1\xB1\xBE\xA9\0\0\0\0\0", 10) == 0);
+    CHECK(memcmp(ends.destination, "\xCE\xDA\xC2\xB3\xC4\xBE\xC6\xEB\xC4\xCF", 10) == 0);
+    CHECK(lbj_timetable_find(timetable, "G", "2", &ends));
+    CHECK(ends.origin[0] == 0xCE && ends.destination[0] == 0xB1);
+    CHECK(lbj_timetable_find(timetable, "K", "1462", &ends));
+    CHECK(lbj_timetable_find(timetable, "G", "0002", &ends));
+    CHECK(!lbj_timetable_find(timetable, "G", "3", &ends));
+    CHECK(!lbj_timetable_find(timetable, "K", "1", &ends));
+    CHECK(!lbj_timetable_find(timetable, "Z", "1", &ends));
+    CHECK(!lbj_timetable_find(timetable, "", "1", &ends));
+    CHECK(!lbj_timetable_find(timetable, "DJ", "1", &ends));
+    CHECK(!lbj_timetable_find(timetable, "G", "", &ends));
+    CHECK(!lbj_timetable_find(timetable, "G", "65537", &ends));
+    CHECK(!lbj_timetable_find(timetable, "G", "1?", &ends));
+
+    /* Replaced by half a file while it is in use */
+    write_table(TABLE_SYNCED2, 20990101, 5);
+    CHECK(!lbj_timetable_find(timetable, "G", "1", &ends));
+    lbj_timetable_rescan(timetable);
+    CHECK(info->date == 20980101);
+    remove(TABLE_SYNCED2);
+    remove(APP_DATA_PATH("timetable.new"));
+    lbj_timetable_free(timetable);
+}
+
 int main(int argc, char** argv) {
     const char* folder = (argc > 1) ? argv[1] : ".";
     Canvas* canvas = shim_canvas_alloc();
@@ -222,6 +305,9 @@ int main(int argc, char** argv) {
     uint32_t now = 100000;
 
     CHECK(lbj_font_is_loaded(font));
+    /* Leaves a table with K1462 and the longest station name behind */
+    check_timetable();
+    LbjTimetable* timetable = lbj_timetable_alloc(NULL);
     lbj_store_init(&store);
 
     /* A log begun by an older version of the app */
@@ -309,21 +395,43 @@ int main(int argc, char** argv) {
 
     /* Detail: everything known */
     shim_canvas_clear(canvas);
-    fill_detail(&detail_model, &store, 0, font, now);
+    fill_detail(&detail_model, &store, 0, font, NULL, now);
     CHECK(detail_model.route_cells == 3);
     lbj_draw_detail(canvas, &detail_model);
     save_png(canvas, folder, "6_detail");
 
+    /* The same with origin and destination */
+    shim_canvas_clear(canvas);
+    fill_detail(&detail_model, &store, 0, font, timetable, now);
+    CHECK(detail_model.origin_cells == 5 && detail_model.destination_cells == 5);
+    lbj_draw_detail(canvas, &detail_model);
+    save_png(canvas, folder, "10_detail_ends_wide");
+    shim_canvas_clear(canvas);
+    remove(TABLE_SYNCED);
+    lbj_timetable_rescan(timetable);
+    snprintf(detail_model.train.train_class, 3, "G");
+    snprintf(detail_model.train.number, 7, "1");
+    store.trains[0] = detail_model.train;
+    fill_detail(&detail_model, &store, 0, font, timetable, now);
+    lbj_draw_detail(canvas, &detail_model);
+    save_png(canvas, folder, "11_detail_ends");
+
+    /* Timetable screen */
+    shim_canvas_clear(canvas);
+    lbj_draw_sync(canvas, lbj_timetable_get_info(timetable));
+    save_png(canvas, folder, "12_sync");
+    lbj_timetable_free(timetable);
+
     /* Detail: info message only */
     shim_canvas_clear(canvas);
-    fill_detail(&detail_model, &store, 1, font, now);
+    fill_detail(&detail_model, &store, 1, font, NULL, now);
     CHECK(detail_model.route_cells == 0);
     lbj_draw_detail(canvas, &detail_model);
     save_png(canvas, folder, "7_detail_info_only");
 
     /* Detail: the widest of everything, route with a full width digit */
     shim_canvas_clear(canvas);
-    fill_detail(&detail_model, &store, 3, font, now);
+    fill_detail(&detail_model, &store, 3, font, NULL, now);
     CHECK(detail_model.route_cells == 4);
     detail_model.train.count = 1234;
     detail_model.train.rssi = -120;
@@ -332,7 +440,7 @@ int main(int argc, char** argv) {
 
     /* Detail: locomotive without a train number */
     shim_canvas_clear(canvas);
-    fill_detail(&detail_model, &store, 4, font, now);
+    fill_detail(&detail_model, &store, 4, font, NULL, now);
     lbj_draw_detail(canvas, &detail_model);
     save_png(canvas, folder, "9_detail_loco_only");
 

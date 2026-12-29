@@ -3,3 +3,5 @@ dist/
 .vscode/
 *.pyc
 .clang-format
+web/timetable.bin
+web/timetable.json

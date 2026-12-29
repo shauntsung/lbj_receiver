@@ -4,6 +4,7 @@
 #include <gui/canvas.h>
 #include <storage/storage.h>
 
+#include <dirent.h>
 #include <u8g2.h>
 
 void shim_log(const char* tag, const char* format, ...) {
@@ -150,6 +151,7 @@ void furi_hal_rtc_get_datetime(DateTime* datetime) {
 
 struct File {
     FILE* handle;
+    DIR* dir;
 };
 
 File* storage_file_alloc(Storage* storage) {
@@ -199,6 +201,35 @@ uint64_t storage_file_size(File* file) {
     long size = ftell(file->handle);
     fseek(file->handle, position, SEEK_SET);
     return (uint64_t)size;
+}
+
+bool file_info_is_dir(const FileInfo* info) {
+    return info->flags & 1;
+}
+
+bool storage_dir_open(File* file, const char* path) {
+    furi_check(!file->dir);
+    file->dir = opendir(path);
+    return file->dir != NULL;
+}
+
+bool storage_dir_close(File* file) {
+    if(!file->dir) return false;
+    closedir(file->dir);
+    file->dir = NULL;
+    return true;
+}
+
+bool storage_dir_read(File* file, FileInfo* info, char* name, uint16_t name_length) {
+    struct dirent* entry;
+    do {
+        entry = file->dir ? readdir(file->dir) : NULL;
+        if(!entry) return false;
+    } while(strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0);
+    info->flags = (entry->d_type == DT_DIR) ? 1 : 0;
+    info->size = 0;
+    snprintf(name, name_length, "%s", entry->d_name);
+    return true;
 }
 
 /* Canvas: what the firmware's canvas.c does with the same calls */
