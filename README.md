@@ -44,7 +44,8 @@ and good codewords), which tell a dead receiver from a quiet line.
 **Details** – train and route name (in Chinese), direction, speed, kilometre
 mark, locomotive type and road number, position in degrees, signal strength,
 how often and since when the train was heard. Up / Down step through the trains,
-Back returns to the list.
+Back returns to the list. For a passenger train found in the timetable a line
+with its origin and destination (in Chinese) is added; see [Timetable](#timetable).
 
 **Settings**
 
@@ -55,9 +56,31 @@ Back returns to the list.
 | Sound | on / off | one beep for a new down train, two for an up train |
 | Vibro | on / off | |
 | Log to SD | on / off | |
+| Timetable | date of the data | OK shows the QR code of the page that updates it |
 
 A new train lights the display and blinks green; every further message blinks
 blue.
+
+## Timetable
+
+Trains do not send where they come from or go to. The app looks that up by class
+letter and number in a table on the SD card, so it shows nothing for freight
+trains (they are in no public timetable), for a number still marked `?`, and for
+a train whose class letter was not received: the same digits can belong to
+several trains. The table is a planned timetable; diverted or shortened runs are
+not in it.
+
+One table comes with the app. To replace it with a newer one, open Settings →
+Timetable and scan the code, or go to
+<https://shauntsung.github.io/lbj_receiver/>. In Chrome on a computer or an
+Android phone the page writes the table to the Flipper over USB or Bluetooth. On
+an iPhone it offers the file for download, and the file manager of the Flipper
+mobile app puts it on the SD card. The app may stay open meanwhile: it uses the
+newest complete `timetable*.bin` in `/ext/apps_data/lbj_receiver`, or its own if
+that is newer.
+
+The page is in `web/`, the table is made by `tools/make_timetable.py`, and
+`.github/workflows/timetable.yml` rebuilds and publishes both twice a week.
 
 ## Log
 
@@ -99,15 +122,18 @@ made from Fusion Pixel Font with `tools/make_font.py`.
 ## What is tested
 
     make -C test          # decoder and train list
-    make -C test render   # screens, font file and log; needs the u8g2 sources
+    make -C test render   # screens, font file, timetable and log; needs the u8g2 sources
+    node test/sync_test.mjs <folder>   # companion page; the file says what it needs
 
 - `make -C test`: the POCSAG and LBJ decoding and the train list, on generated
   pulse trains: both polarities, timing jitter, noise between and inside
   transmissions, bit errors up to what the code can repair, lost codewords,
   cut-off transmissions; an hour of pure noise must give no train.
-- `make -C test render` draws the two screens with the firmware's fonts into
-  `test/build/screens/*.png` and runs the font file and log code. The layout
+- `make -C test render` draws the screens with the firmware's fonts into
+  `test/build/screens/*.png` and runs the font file, timetable and log code. The layout
   of every screen was checked by eye in these pictures.
+- `sync_test.mjs` runs the companion page's connection code against a pretended
+  Flipper over USB and Bluetooth, with the official message definitions.
 - The test also replays messages and the whole train list of the field log
   below.
 - On the device, beside the line in Beijing, 2026-12-12, 17:00 to 18:03
@@ -121,6 +147,9 @@ made from Fusion Pixel Font with `tools/make_font.py`.
   messages per pass. The Flipper was 50 to 100 m from the track with buildings
   and a highway around it, so this reach is that of a blocked view, not the
   limit of the radio.
+- Not tested yet: the timetable lookup with a real passenger train (it is not
+  known which class letters locomotives send since the renumbering of November
+  and December 2026), and the companion page with a real Flipper.
 - Not tested: the 102 and 270 kHz bandwidths, the frequency trim, an external
   CC1101 module, and how far the reception reaches with a clear view of the
   line.
@@ -141,7 +170,7 @@ left by some.
 
 Sources: `protocol/pocsag.c` (bit recovery, sync, BCH(31,21) with two-bit
 repair), `protocol/lbj.c` (messages), `lbj_store.c` (train list), `lbj_radio.c`
-(CC1101), `views/` (screens).
+(CC1101), `lbj_timetable.c` (origin and destination), `views/` (screens).
 
 ## Licence and credits
 
@@ -153,7 +182,11 @@ GPL-3.0, see `LICENSE`.
   [LBJReceiver](https://github.com/Scorpio-yzy/LBJReceiver).
 - CC1101 register set and radio selection after
   [flipper-pager](https://github.com/xMasterX/flipper-pager) (GPL-3.0).
-- Route names are drawn with
+- Origins and destinations come from
+  [chinese-railway-gtfs](https://github.com/wensimehrp/chinese-railway-gtfs) by
+  wensimehrp, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reduced
+  to the first and last station of each train.
+- Route and station names are drawn with
   [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font), SIL Open
   Font License 1.1 (`files/gb2312_12.OFL.txt`).
 
