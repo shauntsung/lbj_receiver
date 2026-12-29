@@ -150,9 +150,14 @@ made from Fusion Pixel Font with `tools/make_font.py`.
   messages per pass. The Flipper was 50 to 100 m from the track with buildings
   and a highway around it, so this reach is that of a blocked view, not the
   limit of the radio.
-- Not tested yet: the timetable lookup with a real passenger train (it is not
-  known which class letters locomotives send since the renumbering of November
-  and December 2026), and the companion page with a real Flipper.
+- Four more logs, 21 to 26 December 2026, version 0.1: 888 train messages, half
+  of them complete. They hold 19 passenger trains with a reliable number and
+  class letter (C, D and one V); 18 of these are in the timetable of those days.
+  The V train shows that locomotives send the letters of the renumbering of
+  November 2026.
+- Not tested yet: the timetable screen and lookup on the device, whether
+  locomotives also send the numbers of the second renumbering of 28 December
+  2026, and the companion page with a real Flipper.
 - Not tested: the 102 and 270 kHz bandwidths, the frequency trim, an external
   CC1101 module, and how far the reception reaches with a clear view of the
   line.
