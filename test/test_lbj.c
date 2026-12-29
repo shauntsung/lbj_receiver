@@ -511,6 +511,14 @@ TEST(test_train_number_repairs) {
     CHECK_STR(rx.frames[0].train, "123456");
     CHECK_INT(rx.frames[0].train_fixed, 2);
 
+    /* Wrong repairs of the second codeword in the field: 239 and 4036, not 2390 and 40368 */
+    f = receive_one(&rx, LBJ_FUNC_DOWN, "  239021U   568", NULL);
+    CHECK_STR(f->train, "239");
+    f = receive_one(&rx, LBJ_FUNC_DOWN, "  23980994 0123", NULL);
+    CHECK_STR(f->train, "239");
+    f = receive_one(&rx, LBJ_FUNC_UP, " 403689-6* 0123", NULL);
+    CHECK_STR(f->train, "4036");
+
     /* What a wrong repair made of 60264 in the field: no number, and known to be lost */
     f = receive_one(&rx, LBJ_FUNC_UP, "60)50  61   264", FIELD_INFO2_1);
     CHECK(!(f->flags & LbjHasTrain));
