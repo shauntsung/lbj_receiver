@@ -11,6 +11,7 @@
 
 #include "../lbj_font.h"
 #include "../lbj_log.h"
+#include "../lbj_names.h"
 #include "../lbj_store.h"
 #include "../lbj_timetable.h"
 #include "../views/lbj_draw.h"
@@ -182,6 +183,21 @@ static void fill_detail(
     }
 }
 
+/* What the app does with the setting on English */
+static void fill_english(LbjDetailModel* model, LbjNames* names, LbjTimetable* timetable) {
+    LbjTrainEnds ends;
+    if((model->train.flags & LbjHasRoute) &&
+       lbj_names_get(names, model->train.route, LBJ_ROUTE_BYTES, model->route_text)) {
+        model->route_cells = 0;
+    }
+    if(lbj_timetable_find(timetable, model->train.train_class, model->train.number, &ends)) {
+        CHECK(lbj_names_get(names, ends.origin, LBJ_STATION_BYTES, model->origin_text));
+        CHECK(lbj_names_get(names, ends.destination, LBJ_STATION_BYTES, model->destination_text));
+        model->origin_cells = 0;
+        model->destination_cells = 0;
+    }
+}
+
 /* Route names in GB2312: Jing-Hu line, Longhai line, and one with a digit in it */
 #define ROUTE_JINGHU  "\xBE\xA9\xBB\xA6\xCF\xDF"
 #define ROUTE_LONGHAI "\xC2\xA4\xBA\xA3\xCF\xDF"
@@ -293,6 +309,64 @@ static void check_timetable(void) {
     lbj_timetable_free(timetable);
 }
 
+static void check_name(LbjNames* names, const char* chinese, const char* expected) {
+    char english[LBJ_ENGLISH_SIZE];
+    bool found = lbj_names_get(names, (const uint8_t*)chinese, (uint8_t)strlen(chinese), english);
+    if(strcmp(english, expected) != 0 || found != (expected[0] != '\0')) {
+        printf("FAILED name: \"%s\" instead of \"%s\"\n", english, expected);
+        failures++;
+    }
+}
+
+static void check_names(void) {
+    LbjNames* names = lbj_names_alloc(NULL);
+    /* From the list */
+    check_name(names, "\xB1\xB1\xBE\xA9\xCE\xF7", "Beijing West");
+    check_name(names, "\xB9\xFE\xB6\xFB\xB1\xF5", "Harbin");
+    check_name(names, "\xCF\xE3\xB8\xDB\xCE\xF7\xBE\xC5\xC1\xFA", "Hong Kong West Kowloon");
+    /* Routes heard in the field, padded on either side */
+    check_name(names, "\xBE\xA9\xB3\xD0\xCF\xDF  ", "Jingcheng Line");
+    check_name(names, "  \xB3\xC9\xC0\xA5\xCF\xDF", "Chengkun Line");
+    check_name(names, "\xD6\xD8\xC7\xEC\xCA\xE0\xC5\xA6", "Chongqing Hub");
+    check_name(names, "\xCE\xF7\xB3\xC9\xBF\xCD\xD7\xA8", "Xicheng HSR");
+    check_name(names, "\xB3\xC9\xB6\xBC\xBB\xB7\xCF\xDF", "Chengdu Loop Line");
+    /* Spelled: the apostrophe, a direction and a name that only looks like one */
+    check_name(names, "\xCE\xF7\xB0\xB2\xCA\xE0\xC5\xA6", "Xi'an Hub");
+    check_name(names, "\xB3\xA4\xB0\xB2\xB1\xB1", "Chang'an North");
+    check_name(names, "\xB3\xA4\xB1\xB1", "Changbei");
+    check_name(names, "\xCF\xDF", "Xian");
+    check_name(
+        names,
+        "\xC9\xF2\xB4\xF3"
+        "2\xCF\xDF",
+        "Shenda2 Line");
+    /* Damaged: no such character, half a one */
+    check_name(names, "\x8E\xF7\xBF\xB5\xCF\xDF  ", "?Kang Line");
+    check_name(names, "\xBE\xA9\xBE", "Jing?");
+    check_name(names, "        ", "");
+    check_name(names, "", "");
+    /* The longest there can be */
+    check_name(
+        names, "\xCB\xAB\xCB\xAB\xCB\xAB\xCB\xAB\xCB\xAB", "Shuangshuangshuangshuangshuang");
+
+    /* Every station of the timetable, with its characters all known */
+    FILE* file = fopen("../files/timetable.bin", "rb");
+    CHECK(file != NULL);
+    if(file) {
+        uint8_t header[16];
+        CHECK(fread(header, 1, sizeof(header), file) == sizeof(header));
+        for(int i = header[12] | (header[13] << 8); i > 0; i--) {
+            uint8_t station[LBJ_STATION_BYTES];
+            char english[LBJ_ENGLISH_SIZE];
+            CHECK(fread(station, 1, sizeof(station), file) == sizeof(station));
+            CHECK(lbj_names_get(names, station, sizeof(station), english));
+            CHECK(!strchr(english, '?'));
+        }
+        fclose(file);
+    }
+    lbj_names_free(names);
+}
+
 int main(int argc, char** argv) {
     const char* folder = (argc > 1) ? argv[1] : ".";
     Canvas* canvas = shim_canvas_alloc();
@@ -307,6 +381,7 @@ int main(int argc, char** argv) {
     CHECK(lbj_font_is_loaded(font));
     /* Leaves a table with K1462 and the longest station name behind */
     check_timetable();
+    check_names();
     LbjTimetable* timetable = lbj_timetable_alloc(NULL);
     lbj_store_init(&store);
 
@@ -415,6 +490,23 @@ int main(int argc, char** argv) {
     fill_detail(&detail_model, &store, 0, font, timetable, now);
     lbj_draw_detail(canvas, &detail_model);
     save_png(canvas, folder, "11_detail_ends");
+
+    /* Names in English: on one line, on two, and next to a long train name */
+    LbjNames* names = lbj_names_alloc(NULL);
+    shim_canvas_clear(canvas);
+    fill_english(&detail_model, names, timetable);
+    snprintf(detail_model.destination_text, LBJ_ENGLISH_SIZE, "Shanghai");
+    lbj_draw_detail(canvas, &detail_model);
+    save_png(canvas, folder, "13_detail_english");
+    shim_canvas_clear(canvas);
+    snprintf(detail_model.origin_text, LBJ_ENGLISH_SIZE, "Hong Kong West Kowloon");
+    snprintf(detail_model.destination_text, LBJ_ENGLISH_SIZE, "Shanghai Hongqiao");
+    snprintf(detail_model.route_text, LBJ_ENGLISH_SIZE, "Chengdu Loop Line");
+    snprintf(detail_model.train.number, 7, "41021");
+    detail_model.train.number_unsure = true;
+    lbj_draw_detail(canvas, &detail_model);
+    save_png(canvas, folder, "14_detail_english_two_lines");
+    lbj_names_free(names);
 
     /* Timetable screen */
     shim_canvas_clear(canvas);

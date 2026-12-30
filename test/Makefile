@@ -19,7 +19,7 @@ build/test_lbj: $(SOURCES) $(wildcard ../protocol/*.h) ../lbj_store.h
 U8G2 ?= ../../downloads/u8g2/src/csrc
 U8G2_OBJECTS := $(patsubst $(U8G2)/%.c,build/u8g2/%.o,$(wildcard $(U8G2)/*.c))
 RENDER_SOURCES := render.c shim/shim.c ../views/lbj_draw.c ../lbj_font.c ../lbj_log.c \
-	../lbj_timetable.c \
+	../lbj_timetable.c ../lbj_names.c \
 	../lbj_store.c ../protocol/lbj.c ../protocol/pocsag.c ../protocol/loco_types.c
 RENDER_FLAGS := -Ishim -I$(U8G2) -DSHIM_ASSETS_DIR='"../files"' -DSHIM_DATA_DIR='"build/screens"'
 

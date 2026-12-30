@@ -11,6 +11,7 @@
 
 #define FURI_PACKED __attribute__((packed))
 #define UNUSED(x)   (void)(x)
+#define COUNT_OF(x) (sizeof(x) / sizeof(x[0]))
 
 #define furi_check(condition)                                                                   \
     do {                                                                                        \
