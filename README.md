@@ -155,9 +155,10 @@ made from Fusion Pixel Font with `tools/make_font.py`.
   class letter (C, D and one V); 18 of these are in the timetable of those days.
   The V train shows that locomotives send the letters of the renumbering of
   November 2026.
-- Not tested yet: the timetable screen and lookup on the device, whether
-  locomotives also send the numbers of the second renumbering of 28 December
-  2026, and the companion page with a real Flipper.
+- Version 0.2 runs on the device, so far without a signal to receive.
+- Not tested yet: 0.2 beside a railway line, whether locomotives also send the
+  numbers of the second renumbering of 28 December 2026, and the companion page
+  with a real Flipper.
 - Not tested: the 102 and 270 kHz bandwidths, the frequency trim, an external
   CC1101 module, and how far the reception reaches with a clear view of the
   line.
